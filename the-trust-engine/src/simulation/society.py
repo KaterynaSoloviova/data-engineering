@@ -2,6 +2,23 @@
 from agent import Agent
 from game import PrisonersDilemma
 import random
+from datetime import datetime, timezone
+import time
+
+import sys
+from pathlib import Path
+
+STREAMING_PATH = (
+    Path(__file__).resolve().parents[1] / "streaming"
+)
+
+sys.path.insert(0, str(STREAMING_PATH))
+
+from producer import (
+    create_producer,
+    send_interaction_event,
+    close_producer
+)
 
 
 def create_society(
@@ -185,16 +202,20 @@ def select_partner(agent, agents, reputation_influence=1.0):
     )[0]
 
 
-
 def run_society(
     agents,
     rounds=10,
-    reputation_influence=0
+    reputation_influence=0,
+    stream_to_kafka=False
 ):
     game = PrisonersDilemma()
     results = []
 
-    # Create a lookup dictionary for all agents
+    producer = None
+
+    if stream_to_kafka:
+        producer = create_producer()
+
     agents_by_id = {
         agent.agent_id: agent
         for agent in agents
@@ -211,15 +232,12 @@ def run_society(
         if agent_2 is None:
             continue
 
-        # Get the latest actions of agent_1's neighbors
-
         neighbors_actions_1 = [
             agents_by_id[neighbor_id].last_action
             for neighbor_id in agent_1.neighbors
             if agents_by_id[neighbor_id].last_action is not None
         ]
 
-        # Get the latest actions of agent_2's neighbors
         neighbors_actions_2 = [
             agents_by_id[neighbor_id].last_action
             for neighbor_id in agent_2.neighbors
@@ -235,14 +253,123 @@ def run_society(
             neighbors_actions_2=neighbors_actions_2
         )
 
+        # Process every round of this interaction
         for result in pair_results:
-            results.append({
+
+            event = {
+                "event_timestamp": datetime.now(timezone.utc).isoformat(),
                 "agent_1_id": agent_1.agent_id,
                 "agent_2_id": agent_2.agent_id,
                 **result
-            })
+            }
+
+            results.append(event)
+
+            if producer is not None:
+                send_interaction_event(producer, event)
+
+    # Close Kafka connection after all agents finish
+    if producer is not None:
+        close_producer(producer)
 
     return results
+
+
+
+def run_continuous_society(
+    agents,
+    duration_seconds=60,
+    reputation_influence=0,
+    stream_to_kafka=True,
+    interval_seconds=0.5
+):
+    """
+    Run continuous agent interactions for a specified duration.
+    Each interaction generates an event that can be sent to Kafka.
+    """
+
+    if len(agents) < 2:
+        raise ValueError("At least two agents are required.")
+
+    game = PrisonersDilemma()
+    results = []
+    event_number = 0
+
+    producer = None
+
+    if stream_to_kafka:
+        producer = create_producer()
+
+    agents_by_id = {
+        agent.agent_id: agent
+        for agent in agents
+    }
+
+    start_time = time.monotonic()
+
+    try:
+        while time.monotonic() - start_time < duration_seconds:
+
+            agent_1 = random.choice(agents)
+
+            agent_2 = select_partner(
+                agent_1,
+                agents,
+                reputation_influence=reputation_influence
+            )
+
+            if agent_2 is None:
+                continue
+
+            neighbors_actions_1 = [
+                agents_by_id[neighbor_id].last_action
+                for neighbor_id in agent_1.neighbors
+                if agents_by_id[neighbor_id].last_action is not None
+            ]
+
+            neighbors_actions_2 = [
+                agents_by_id[neighbor_id].last_action
+                for neighbor_id in agent_2.neighbors
+                if agents_by_id[neighbor_id].last_action is not None
+            ]
+
+            pair_results = game.play_repeated_game(
+                agent_1,
+                agent_2,
+                rounds=1,
+                verbose=False,
+                neighbors_actions_1=neighbors_actions_1,
+                neighbors_actions_2=neighbors_actions_2
+            )
+
+            for result in pair_results:
+
+                event_number += 1
+
+                event = {
+                    "event_timestamp": datetime.now(timezone.utc).isoformat(),
+                    "event_number": event_number,
+                    "agent_1_id": agent_1.agent_id,
+                    "agent_2_id": agent_2.agent_id,
+                    **result
+                }
+
+                results.append(event)
+
+                if producer is not None:
+                    send_interaction_event(producer, event)
+
+            time.sleep(interval_seconds)
+
+    finally:
+        if producer is not None:
+            close_producer(producer)
+
+    print(f"Continuous simulation finished.")
+    print(f"Total events generated: {len(results)}")
+
+    return results
+    
 
 
 # Can Cooperation Survive?

@@ -1,0 +1,93 @@
+
+version: 2
+
+models:
+  - name: stg_bitcoin_otc
+    description: "Staging model for Bitcoin OTC trust ratings"
+    columns:
+      - name: source
+        data_tests:
+          - not_null
+
+      - name: target
+        data_tests:
+          - not_null
+
+      - name: rating
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [-10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+  - name: stg_dryad_fix
+    description: "Staging model for fixed-partner human experiment"
+    columns:
+      - name: action_player
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['C', 'D']
+
+      - name: action_opponent
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['C', 'D']
+
+  - name: stg_dryad_rand
+    description: "Staging model for random-partner human experiment"
+    columns:
+      - name: action_player
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['C', 'D']
+
+      - name: action_opponent
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['C', 'D']
+
+
+  - name: mart_dryad_cooperation
+    description: "Cooperation metrics by experimental treatment"
+    columns:
+      - name: treatment
+        data_tests:
+          - not_null
+          - unique
+      - name: cooperation_rate
+        data_tests:
+          - not_null
+
+  - name: mart_bitcoin_user_reputation
+    description: "Aggregated reputation metrics for Bitcoin OTC users"
+    columns:
+      - name: user_id
+        data_tests:
+          - not_null
+          - unique
+      - name: ratings_received
+        data_tests:
+          - not_null
+
+
+
+  - name: stg_dryad_user_information
+    description: "Staging model for Dryad experiment participants"
+    columns:
+      - name: user_id
+        data_tests:
+          - not_null
+      - name: age
+        data_tests:
+          - not_null
+      - name: treatment
+        data_tests:
+          - not_null

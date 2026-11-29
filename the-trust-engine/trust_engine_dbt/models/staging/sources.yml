@@ -1,0 +1,16 @@
+
+version: 2
+
+sources:
+  - name: trust_engine_raw
+    database: TRUST_ENGINE_DB
+    schema: RAW
+
+    tables:
+      - name: BITCOIN_OTC
+
+      - name: DRYAD_FIX
+
+      - name: DRYAD_RAND
+
+      - name: DRYAD_USER_INFORMATION

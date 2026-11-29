@@ -1,5 +1,5 @@
 
-# Python virtual environment
+# Python virtual environments
 .venv/
 venv/
 
@@ -17,3 +17,16 @@ __pycache__/
 # Raw and processed datasets
 data/raw/
 data/processed/
+
+# Generated simulation streaming data
+data/simulation/kafka_interactions.csv
+
+# Logs
+logs/
+*.log
+trust_engine_dbt/logs/
+
+# dbt generated files
+trust_engine_dbt/target/
+trust_engine_dbt/dbt_packages/
+trust_engine_dbt/logs/
