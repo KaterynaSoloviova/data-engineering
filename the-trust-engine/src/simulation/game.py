@@ -6,10 +6,17 @@ class PrisonersDilemma:
     S = 0  # Sucker: cooperate while opponent defects
     P = 1  # Punishment: both defect
 
-    def play_round(self, agent_1, agent_2):
+    def play_round(self, agent_1, agent_2, neighbors_actions_1=None, neighbors_actions_2=None):
 
-        decision_1 = agent_1.make_decision(agent_2.agent_id)
-        decision_2 = agent_2.make_decision(agent_1.agent_id)
+        decision_1 = agent_1.make_decision(
+            agent_2.agent_id,
+            neighbors_actions=neighbors_actions_1
+        )
+
+        decision_2 = agent_2.make_decision(
+            agent_1.agent_id,
+            neighbors_actions=neighbors_actions_2
+        )
 
         if decision_1 == "C" and decision_2 == "C":
             score_1 = self.R
@@ -32,6 +39,10 @@ class PrisonersDilemma:
         agent_1.score += score_1
         agent_2.score += score_2
 
+        # Update each agent's most recent action
+        agent_1.last_action = decision_1
+        agent_2.last_action = decision_2
+
         # Remember opponents' actions
         agent_1.remember(agent_2.agent_id, decision_2)
         agent_2.remember(agent_1.agent_id, decision_1)
@@ -48,15 +59,25 @@ class PrisonersDilemma:
         return decision_1, decision_2, score_1, score_2
 
 
-    def play_repeated_game(self, agent_1, agent_2, rounds=10):
-
+    
+    def play_repeated_game(
+        self,
+        agent_1,
+        agent_2,
+        rounds=10,
+        verbose=True,
+        neighbors_actions_1=None,
+        neighbors_actions_2=None
+    ):
         results = []
 
         for round_number in range(1, rounds + 1):
 
             decision_1, decision_2, score_1, score_2 = self.play_round(
                 agent_1,
-                agent_2
+                agent_2,
+                neighbors_actions_1=neighbors_actions_1,
+                neighbors_actions_2=neighbors_actions_2
             )
 
             results.append({
@@ -67,11 +88,12 @@ class PrisonersDilemma:
                 "agent_2_score": score_2
             })
 
-            print(
-                f"Round {round_number}: "
-                f"Agent {agent_1.agent_id} = {decision_1}, "
-                f"Agent {agent_2.agent_id} = {decision_2} | "
-                f"Points: {score_1}, {score_2}"
-            )
+            if verbose:
+                print(
+                    f"Round {round_number}: "
+                    f"Agent {agent_1.agent_id} = {decision_1}, "
+                    f"Agent {agent_2.agent_id} = {decision_2} | "
+                    f"Points: {score_1}, {score_2}"
+                )
 
         return results

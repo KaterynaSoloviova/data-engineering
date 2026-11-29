@@ -1,32 +1,34 @@
 
-from society import create_society
+from society import (
+    create_society,
+    run_society,
+    calculate_simulation_metrics
+)
 
-scenarios = [
-    (10, 0.9),
-    (10, 0.5),
-    (100, 0.7),
-    (100, 0.1)
-]
+agents = create_society(
+    total_agents=5,
+    cooperation_rate=0.6
+)
 
-for total_agents, cooperation_rate in scenarios:
+results = run_society(
+    agents,
+    rounds=10,
+    reputation_influence=0
+)
 
-    agents = create_society(
-        total_agents=total_agents,
-        cooperation_rate=cooperation_rate
-    )
+metrics = calculate_simulation_metrics(results)
 
-    cooperators = sum(
-        1 for agent in agents
-        if agent.strategy == "C"
-    )
+print("\nCOOPERATION METRICS")
+print("-------------------")
+print("Cooperation rate:", round(metrics["cooperation_rate"] * 100, 2), "%")
+print("Defection rate:", round(metrics["defection_rate"] * 100, 2), "%")
+print("Average score:", round(metrics["average_score"], 2))
 
-    defectors = sum(
-        1 for agent in agents
-        if agent.strategy == "D"
-    )
+print("\nSIMULATION SUMMARY")
+print("------------------")
+print("Number of agents:", len(agents))
+print("Number of pairs:", len(agents) * (len(agents) - 1) // 2)
+print("Number of recorded rounds:", len(results))
 
-    print(
-        f"Total: {total_agents} | "
-        f"C: {cooperators} | "
-        f"D: {defectors}"
-    )
+print("\nFirst recorded result:")
+print(results[0])

@@ -26,3 +26,6 @@ print("TFT reputation:", tft.reputation)
 print("Defector reputation:", defector.reputation)
 
 print("TFT memory:", tft.memory)
+
+print("TFT last action:", tft.last_action)
+print("Defector last action:", defector.last_action)

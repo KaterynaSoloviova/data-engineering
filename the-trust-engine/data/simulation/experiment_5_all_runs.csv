@@ -1,0 +1,61 @@
+simulation_id,scenario,cooperation_rate,defection_rate,average_score,target_selections,average_trust_in_target
+1,Control,1.0,0.0,3.0,20,5.0
+1,Reputation Trap,1.0,0.0,3.0,10,1.0
+2,Control,1.0,0.0,3.0,20,5.0
+2,Reputation Trap,1.0,0.0,3.0,20,3.5
+3,Control,1.0,0.0,3.0,30,7.5
+3,Reputation Trap,1.0,0.0,3.0,20,3.5
+4,Control,1.0,0.0,3.0,30,7.5
+4,Reputation Trap,1.0,0.0,3.0,10,1.0
+5,Control,1.0,0.0,3.0,20,5.0
+5,Reputation Trap,1.0,0.0,3.0,30,6.0
+6,Control,1.0,0.0,3.0,30,7.5
+6,Reputation Trap,1.0,0.0,3.0,40,8.5
+7,Control,1.0,0.0,3.0,10,2.5
+7,Reputation Trap,1.0,0.0,3.0,10,1.0
+8,Control,1.0,0.0,3.0,30,7.5
+8,Reputation Trap,1.0,0.0,3.0,20,3.5
+9,Control,1.0,0.0,3.0,20,5.0
+9,Reputation Trap,1.0,0.0,3.0,40,8.5
+10,Control,1.0,0.0,3.0,50,12.5
+10,Reputation Trap,1.0,0.0,3.0,20,3.5
+11,Control,1.0,0.0,3.0,20,5.0
+11,Reputation Trap,1.0,0.0,3.0,40,8.5
+12,Control,1.0,0.0,3.0,20,5.0
+12,Reputation Trap,1.0,0.0,3.0,50,11.0
+13,Control,1.0,0.0,3.0,30,7.5
+13,Reputation Trap,1.0,0.0,3.0,10,1.0
+14,Control,1.0,0.0,3.0,10,2.5
+14,Reputation Trap,1.0,0.0,3.0,10,1.0
+15,Control,1.0,0.0,3.0,50,12.5
+15,Reputation Trap,1.0,0.0,3.0,30,6.0
+16,Control,1.0,0.0,3.0,30,7.5
+16,Reputation Trap,1.0,0.0,3.0,20,3.5
+17,Control,1.0,0.0,3.0,40,10.0
+17,Reputation Trap,1.0,0.0,3.0,20,3.5
+18,Control,1.0,0.0,3.0,10,2.5
+18,Reputation Trap,1.0,0.0,3.0,30,6.0
+19,Control,1.0,0.0,3.0,40,10.0
+19,Reputation Trap,1.0,0.0,3.0,10,1.0
+20,Control,1.0,0.0,3.0,40,10.0
+20,Reputation Trap,1.0,0.0,3.0,20,3.5
+21,Control,1.0,0.0,3.0,40,10.0
+21,Reputation Trap,1.0,0.0,3.0,30,6.0
+22,Control,1.0,0.0,3.0,30,7.5
+22,Reputation Trap,1.0,0.0,3.0,10,1.0
+23,Control,1.0,0.0,3.0,40,10.0
+23,Reputation Trap,1.0,0.0,3.0,30,6.0
+24,Control,1.0,0.0,3.0,20,5.0
+24,Reputation Trap,1.0,0.0,3.0,30,6.0
+25,Control,1.0,0.0,3.0,30,7.5
+25,Reputation Trap,1.0,0.0,3.0,20,3.5
+26,Control,1.0,0.0,3.0,40,10.0
+26,Reputation Trap,1.0,0.0,3.0,20,3.5
+27,Control,1.0,0.0,3.0,50,12.5
+27,Reputation Trap,1.0,0.0,3.0,30,6.0
+28,Control,1.0,0.0,3.0,20,5.0
+28,Reputation Trap,1.0,0.0,3.0,20,3.5
+29,Control,1.0,0.0,3.0,10,2.5
+29,Reputation Trap,1.0,0.0,3.0,10,1.0
+30,Control,1.0,0.0,3.0,40,10.0
+30,Reputation Trap,1.0,0.0,3.0,10,1.0
