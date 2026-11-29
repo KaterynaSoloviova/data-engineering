@@ -30,3 +30,9 @@ trust_engine_dbt/logs/
 trust_engine_dbt/target/
 trust_engine_dbt/dbt_packages/
 trust_engine_dbt/logs/
+
+# Private authentication keys
+secrets/
+
+# Airflow local credentials configuration
+airflow/profiles.yml

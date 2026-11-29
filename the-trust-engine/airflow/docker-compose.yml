@@ -1,0 +1,27 @@
+
+services:
+  airflow:
+      build: .
+      image: trust-engine-airflow:3.4.0-dbt
+      container_name: trust-engine-airflow
+      command: standalone
+      ports:
+        - "8080:8080"
+      environment:
+        AIRFLOW_HOME: /opt/airflow
+        AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      volumes:
+      - airflow-db:/opt/airflow
+      - ./dags:/opt/airflow/dags
+      - ./logs:/opt/airflow/logs
+      - ./plugins:/opt/airflow/plugins
+      - ../data/processed:/opt/airflow/project/data/processed:ro
+      - ../trust_engine_dbt:/opt/airflow/project/trust_engine_dbt:ro
+      - ~/.dbt:/home/airflow/.dbt:ro
+      - ./profiles.yml:/home/airflow/.dbt/profiles.yml:ro
+      - ../secrets/snowflake_private_key.p8:/opt/airflow/secrets/snowflake_private_key.p8:ro
+      restart: unless-stopped
+      user: "50000:0"
+
+volumes:
+  airflow-db:
