@@ -1,6 +1,7 @@
 
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -48,6 +49,126 @@ def load_data(file_path):
     return pd.read_csv(file_path)
 
 
+# Presentation palette for the Bitcoin OTC page.
+PURPLE = "#9B59B6"
+ORANGE = "#E67E22"
+INK = "#000000"
+
+
+def with_presentation_type(chart):
+    """Large black labels so the charts can be read from the back of a room."""
+    return (
+        chart
+        .configure(background="#FFFFFF")
+        .configure_view(strokeWidth=0)
+        .configure_axis(
+            labelColor=INK,
+            titleColor=INK,
+            labelFontSize=16,
+            titleFontSize=17,
+            labelFontWeight="bold",
+            titleFontWeight="bold",
+            domainColor=INK,
+            tickColor=INK,
+            gridColor="#E4E4E4",
+        )
+        .configure_legend(
+            labelColor=INK,
+            labelFontSize=18,
+            labelFontWeight="bold",
+            symbolSize=180,
+        )
+    )
+
+
+def rank_bar_chart(counts, bar_color):
+    """Horizontal ranking chart with readable user labels."""
+    frame = counts.rename_axis("user").reset_index(name="ratings")
+    frame["user"] = frame["user"].astype(str)
+
+    return with_presentation_type(
+        alt.Chart(frame)
+        .mark_bar(color=bar_color, cornerRadiusEnd=3)
+        .encode(
+            x=alt.X(
+                "ratings:Q",
+                title="Number of ratings",
+                axis=alt.Axis(labelFontSize=16, titleFontSize=17),
+            ),
+            y=alt.Y(
+                "user:N",
+                sort=frame["user"].tolist(),
+                title=None,
+                axis=alt.Axis(labelFontSize=16),
+            ),
+            tooltip=[
+                alt.Tooltip("user:N", title="User"),
+                alt.Tooltip("ratings:Q", title="Ratings", format=","),
+            ],
+        )
+        .properties(height=400)
+    )
+
+
+def correlation_heatmap(matrix):
+    """Spearman matrix with short labels and values printed on each cell."""
+    labels = {
+        "in_degree": "Received",
+        "out_degree": "Given",
+        "mean_rating": "Avg. rating",
+        "positive_rate": "% positive",
+    }
+    order = list(labels.values())
+    named = matrix.rename(index=labels, columns=labels)
+    long = (
+        named
+        .reset_index(names="row")
+        .melt(id_vars="row", var_name="column", value_name="rho")
+    )
+
+    base = alt.Chart(long).encode(
+        x=alt.X(
+            "column:N",
+            sort=order,
+            title=None,
+            axis=alt.Axis(labelAngle=0, labelPadding=10, labelFontSize=16),
+        ),
+        y=alt.Y(
+            "row:N",
+            sort=order,
+            title=None,
+            axis=alt.Axis(labelFontSize=16),
+        ),
+    )
+    cells = base.mark_rect(cornerRadius=6).encode(
+        color=alt.Color(
+            "rho:Q",
+            title="Spearman ρ",
+            scale=alt.Scale(
+                domain=[-0.4, 0, 1],
+                range=[ORANGE, "#E8E4DC", PURPLE],
+            ),
+            legend=None,
+        ),
+        tooltip=[
+            alt.Tooltip("row:N", title="Row"),
+            alt.Tooltip("column:N", title="Column"),
+            alt.Tooltip("rho:Q", title="Spearman ρ", format=".3f"),
+        ],
+    )
+    numbers = base.mark_text(fontSize=20, fontWeight="bold").encode(
+        text=alt.Text("rho:Q", format=".2f"),
+        color=alt.condition(
+            "datum.rho > 0.45",
+            alt.value("#FFFFFF"),
+            alt.value(INK),
+        ),
+    )
+    return with_presentation_type(
+        (cells + numbers).properties(height=340)
+    )
+
+
 # ==================================================
 # 4. DASHBOARD HEADER
 # ==================================================
@@ -85,14 +206,6 @@ real_world_tab, human_behavior_tab, synthetic_society_tab = st.tabs(
 
 with real_world_tab:
 
-    # Introduce the real-world dataset.
-    st.header("Bitcoin OTC Trust Network")
-
-    st.write(
-        "Exploring real-world user ratings and relationships "
-        "in the Bitcoin OTC network."
-    )
-
     # Define the path to the processed Bitcoin OTC dataset.
     bitcoin_file = DATA_DIR / "bitcoin_otc.csv"
 
@@ -113,10 +226,9 @@ with real_world_tab:
         bitcoin_df = bitcoin_df.dropna(subset=["rating"])
 
         # --------------------------------------------------
-        # 1.1. DATASET OVERVIEW
+        # 1.1. MEASURES USED ON THIS PAGE
         # --------------------------------------------------
 
-        # Calculate the number of ratings and unique users.
         total_ratings = len(bitcoin_df)
 
         unique_users = pd.unique(
@@ -126,102 +238,28 @@ with real_world_tab:
             ])
         ).size
 
-        # Count positive and negative ratings.
-        positive_count = (bitcoin_df["rating"] > 0).sum()
-        negative_count = (bitcoin_df["rating"] < 0).sum()
-
-        # Calculate the percentage of each rating type.
+        positive_count = int((bitcoin_df["rating"] > 0).sum())
+        negative_count = int((bitcoin_df["rating"] < 0).sum())
         positive_rate = positive_count / total_ratings * 100
         negative_rate = negative_count / total_ratings * 100
 
-        # Display the main dataset metrics in four columns.
-        col1, col2, col3, col4 = st.columns(4)
+        # target = user who receives a rating, source = user who gives one.
+        received_counts = bitcoin_df["target"].value_counts()
+        given_counts = bitcoin_df["source"].value_counts()
+        typical_received = int(received_counts.median())
+        most_received = int(received_counts.iloc[0])
 
-        col1.metric("Total Ratings", f"{total_ratings:,}")
-        col2.metric("Unique Users", f"{unique_users:,}")
-        col3.metric("Positive Ratings", f"{positive_rate:.2f}%")
-        col4.metric("Negative Ratings", f"{negative_rate:.2f}%")
-
-        st.divider()
-
-        # --------------------------------------------------
-        # 1.2. RATING DISTRIBUTION
-        # --------------------------------------------------
-
-        # Compare the number of positive and negative ratings.
-        st.subheader("Rating Distribution")
-
-        rating_counts = pd.Series({
-            "Positive": positive_count,
-            "Negative": negative_count
-        })
-
-        st.bar_chart(rating_counts)
-
-        st.divider()
-
-        # --------------------------------------------------
-        # 1.3. NETWORK ANALYSIS
-        # --------------------------------------------------
-
-        st.subheader("Network Analysis")
-
-        # Divide the section into two columns.
-        col1, col2 = st.columns(2)
-
-        # Count how many ratings each user received.
-        # The target column represents the user receiving a rating.
-        with col1:
-
-            st.write("Top 10 Most Rated Users")
-
-            top_rated = (
-                bitcoin_df["target"]
-                .value_counts()
-                .head(10)
-            )
-
-            st.bar_chart(top_rated)
-
-        # Count how many ratings each user gave.
-        # The source column represents the user giving a rating.
-        with col2:
-
-            st.write("Top 10 Most Active Raters")
-
-            top_raters = (
-                bitcoin_df["source"]
-                .value_counts()
-                .head(10)
-            )
-
-            st.bar_chart(top_raters)
-
-        st.divider()
-
-
-        # --------------------------------------------------
-        # 1.4. CORRELATION ANALYSIS
-        # --------------------------------------------------
-
-        st.subheader("Network Activity & Reputation Correlation")
-
-        # Calculate network activity and reputation metrics per user.
         user_activity = pd.concat([
             bitcoin_df.groupby("source").size().rename("out_degree"),
             bitcoin_df.groupby("target").size().rename("in_degree")
         ], axis=1).fillna(0)
 
-       
-        # Calculate the average rating received by each user.
         mean_rating = (
             bitcoin_df.groupby("target")["rating"]
             .mean()
             .rename("mean_rating")
         )
-
-        # Calculate the positive rating rate received by each user.
-        positive_rate = (
+        user_positive_rate = (
             bitcoin_df.assign(
                 is_positive=(bitcoin_df["rating"] > 0).astype(int)
             )
@@ -230,125 +268,293 @@ with real_world_tab:
             .rename("positive_rate")
         )
 
-
-        # Combine all metrics into one DataFrame.
-        user_metrics = user_activity.join(
-            mean_rating,
-            how="left"
-        ).join(
-            positive_rate,
-            how="left"
+        user_metrics = (
+            user_activity
+            .join(mean_rating, how="left")
+            .join(user_positive_rate, how="left")
         )
-
-        # Calculate total network degree.
         user_metrics["total_degree"] = (
-            user_metrics["in_degree"] +
-            user_metrics["out_degree"]
+            user_metrics["in_degree"] + user_metrics["out_degree"]
         )
 
-        # Calculate the correlation matrix using Spearman's method.
         correlation_matrix = user_metrics[
             ["in_degree", "out_degree", "mean_rating", "positive_rate"]
         ].corr(method="spearman")
 
-        # Display the correlation heatmap.
-        st.write("Spearman Correlation Matrix")
-
-        st.dataframe(
-            correlation_matrix.style
-            .format("{:.3f}")
-            .background_gradient(cmap="RdYlGn", vmin=-1, vmax=1),
-            use_container_width=True
-        )
-
-        # Calculate two selected relationships.
         activity_reputation_corr = user_metrics[
             ["total_degree", "mean_rating"]
         ].corr(method="spearman").iloc[0, 1]
+        visibility_positive_corr = correlation_matrix.loc[
+            "in_degree", "positive_rate"
+        ]
+        exchange_corr = correlation_matrix.loc["in_degree", "out_degree"]
+        rating_positive_corr = correlation_matrix.loc[
+            "mean_rating", "positive_rate"
+        ]
 
-        rating_positive_corr = user_metrics[
-            ["mean_rating", "positive_rate"]
-        ].corr(method="spearman").iloc[0, 1]
-
-        col1, col2 = st.columns(2)
-
-        col1.metric(
-            "Total Degree vs Mean Rating",
-            f"{activity_reputation_corr:.3f}"
+        positive_label = f"Positive ({positive_rate:.2f}%)"
+        negative_label = f"Negative ({negative_rate:.2f}%)"
+        rating_counts = pd.DataFrame({
+            "Rating": [positive_label, negative_label],
+            "Count": [positive_count, negative_count],
+        })
+        rating_counts["Share"] = (
+            rating_counts["Count"] / rating_counts["Count"].sum()
         )
 
-        col2.metric(
-            "Mean Rating vs Positive Rate",
-            f"{rating_positive_corr:.3f}"
+        # A square view keeps the arc circular on a wide slide.
+        rating_donut = (
+            alt.Chart(rating_counts)
+            .mark_arc(innerRadius=72, outerRadius=118)
+            .encode(
+                theta=alt.Theta("Count:Q", stack=True),
+                color=alt.Color(
+                    "Rating:N",
+                    title=None,
+                    scale=alt.Scale(
+                        domain=[positive_label, negative_label],
+                        range=[PURPLE, ORANGE],
+                    ),
+                    legend=alt.Legend(
+                        orient="bottom",
+                        labelFontSize=18,
+                        labelFontWeight="bold",
+                        labelLimit=0,
+                        direction="horizontal",
+                    ),
+                ),
+                tooltip=[
+                    alt.Tooltip("Rating:N"),
+                    alt.Tooltip("Count:Q", format=","),
+                    alt.Tooltip("Share:Q", format=".2%"),
+                ],
+            )
+            .properties(width=520, height=320)
+        )
+        rating_donut = with_presentation_type(rating_donut)
+
+        # --------------------------------------------------
+        # 1.2. PAGE
+        # --------------------------------------------------
+
+        st.markdown(
+            """
+            <style>
+            .st-key-bitcoin_page .kicker {
+                margin: 0 0 0.15rem 0;
+                font-size: 0.78rem;
+                font-weight: 700;
+                letter-spacing: 0.16em;
+                text-transform: uppercase;
+                color: #9B59B6;
+            }
+            .st-key-bitcoin_page [data-testid="stMetricValue"] {
+                font-variant-numeric: tabular-nums;
+            }
+            </style>
+            """,
+            unsafe_allow_html=True,
         )
 
-        st.markdown("""
-        **How to interpret Spearman correlation:**
+        with st.container(key="bitcoin_page"):
 
-        - Values close to +1 indicate a strong positive relationship.
-        - Values close to -1 indicate a strong negative relationship.
-        - Values close to 0 indicate a weak or no monotonic relationship.
-
-        **Key observation:** Network activity has only a weak positive
-        relationship with average reputation, while average rating
-        has a stronger positive relationship with positive rating rate.
-
-        **Note:** Correlation shows association, not causation.
-        """)
-
-        with st.expander("Spearman correlation formula and explanation"):
-
-            st.latex(
-                r"\\rho = 1 - \\frac{6\\sum d_i^2}{n(n^2-1)}"
+            st.markdown(
+                '<p class="kicker">Real-world trust</p>',
+                unsafe_allow_html=True,
+            )
+            st.header("Bitcoin OTC Trust Network")
+            st.markdown(
+                "On a marketplace where users rate one another from "
+                "**−10 to +10**, trust is the default: "
+                f"**{positive_rate:.0f}% of ratings are positive.**"
+            )
+            st.caption(
+                "Stanford SNAP  ·  November 2010 – January 2016  ·  "
+                "These are user-assigned ratings, not observed behavior."
             )
 
-            st.write(
-                "Spearman correlation measures the relationship "
-                "between two variables using their ranks."
+            ratings_col, people_col, positive_col, negative_col = st.columns(4)
+            ratings_col.metric(
+                "Ratings",
+                f"{total_ratings:,}",
+                border=True,
+                help="Directed ratings from one user to another.",
+            )
+            people_col.metric(
+                "People",
+                f"{unique_users:,}",
+                border=True,
+                help="Users who gave or received at least one rating.",
+            )
+            positive_col.metric(
+                "Positive",
+                f"{positive_rate:.2f}%",
+                border=True,
+                help="Share of ratings above zero.",
+            )
+            negative_col.metric(
+                "Negative",
+                f"{negative_rate:.2f}%",
+                border=True,
+                help="Share of ratings below zero.",
             )
 
-            st.write(
-                "d_i is the difference between the two ranks "
-                "for user i, and n is the number of users. "
-                "This simplified formula assumes there are no tied ranks."
+            st.space("large")
+
+            # Trust is common, but not universal.
+            st.subheader("Trust is the default")
+            chart_col, story_col = st.columns(
+                [1.05, 1],
+                gap="large",
+                vertical_alignment="center",
+            )
+            with chart_col:
+                with st.container(
+                    horizontal=True,
+                    horizontal_alignment="center",
+                ):
+                    st.altair_chart(rating_donut, width="content", theme=None)
+            with story_col:
+                with st.container(border=True):
+                    st.markdown("**The point**")
+                    st.markdown(
+                        f"**{positive_count:,}** ratings signal trust.  \n"
+                        f"**{negative_count:,}** ratings signal distrust."
+                    )
+                    st.write(
+                        "Negative ratings are uncommon, not missing. "
+                        "They are the exception inside a network that "
+                        "mostly chooses to trust."
+                    )
+
+            st.space("large")
+
+            # A few accounts collect most of the ratings.
+            st.subheader("Attention is concentrated")
+            st.markdown(
+                f"The typical person is rated **{typical_received}** times. "
+                f"The most visible person is rated **{most_received:,}** times."
             )
 
+            received_col, given_col = st.columns(2, gap="large")
+            with received_col:
+                st.markdown("**Most rated**")
+                st.caption("Ratings received · top 10 users")
+                st.altair_chart(
+                    rank_bar_chart(received_counts.head(10), PURPLE),
+                    width="stretch",
+                    theme=None,
+                )
+            with given_col:
+                st.markdown("**Most active**")
+                st.caption("Ratings given · top 10 users")
+                st.altair_chart(
+                    rank_bar_chart(given_counts.head(10), ORANGE),
+                    width="stretch",
+                    theme=None,
+                )
 
-        # --------------------------------------------------
-        # 1.4. KEY FINDINGS
-        # --------------------------------------------------
+            st.space("large")
 
-        # Explain the main observations from the Bitcoin OTC analysis.
-        st.subheader("Key Findings")
+            # Activity and reputation are not the same thing.
+            st.subheader("Visibility is not reputation")
+            st.markdown(
+                "Spearman correlation across users. "
+                "Closer to **+1** or **−1** means a stronger ranked relationship. "
+                "Closer to **0** means little relationship. "
+                "Correlation is not causation."
+            )
 
-        st.markdown("""
-        - **Predominantly positive ratings:** 89.99% of all ratings are
-          positive, while 10.01% are negative.
+            matrix_col, reading_col = st.columns(
+                [1.15, 0.85],
+                gap="large",
+                vertical_alignment="center",
+            )
+            with matrix_col:
+                st.altair_chart(
+                    correlation_heatmap(correlation_matrix),
+                    width="stretch",
+                    theme=None,
+                )
+                st.caption(
+                    "Received = ratings a user got. "
+                    "Given = ratings a user made. "
+                    "Purple is a positive relationship. "
+                    "Orange is a negative one."
+                )
+            with reading_col:
+                st.metric(
+                    "Given ↔ received",
+                    f"{exchange_corr:+.2f}",
+                    border=True,
+                    help="People who rate others a lot also tend to be rated a lot.",
+                )
+                st.metric(
+                    "Activity ↔ average rating",
+                    f"{activity_reputation_corr:+.2f}",
+                    border=True,
+                    help="Total ratings given and received versus the average rating received.",
+                )
+                st.metric(
+                    "Received ↔ share positive",
+                    f"{visibility_positive_corr:+.2f}",
+                    border=True,
+                    help="Users who receive more ratings have a lower share of positive ratings.",
+                )
+                st.caption(
+                    f"Average rating and the share of positive ratings "
+                    f"move together ({rating_positive_corr:+.2f}). "
+                    "That link is expected: both describe the same ratings."
+                )
 
-        - **Uneven rating distribution:** Some users receive substantially
-          more ratings than others, suggesting that activity and visibility
-          vary across the network.
+            st.space("large")
 
-        - **Network centrality and reputation:** More connected users tend
-          to have slightly higher average ratings, but the relationship
-          is weak.
+            # Closing line a presenter can read without scrolling through charts.
+            st.subheader("Three things to remember")
+            takeaway_1, takeaway_2, takeaway_3 = st.columns(3, gap="medium")
+            with takeaway_1:
+                with st.container(border=True):
+                    st.markdown("**1 · Trust is the norm**")
+                    st.write(
+                        f"{positive_rate:.2f}% of ratings are positive. "
+                        f"{negative_rate:.2f}% are negative."
+                    )
+            with takeaway_2:
+                with st.container(border=True):
+                    st.markdown("**2 · Attention is uneven**")
+                    st.write(
+                        f"Most people are rated about {typical_received} times. "
+                        f"One person is rated {most_received:,} times."
+                    )
+            with takeaway_3:
+                with st.container(border=True):
+                    st.markdown("**3 · Busy is not trusted**")
+                    st.write(
+                        "A more visible user does not earn a higher "
+                        f"share of positive ratings ({visibility_positive_corr:+.2f})."
+                    )
 
-        **Important limitation:** Bitcoin OTC ratings represent user-assigned
-        trust evaluations, not direct observations of cooperation, honesty,
-        or fraudulent behavior. These patterns should not be interpreted
-        as proof of a user's actual trustworthiness.
-        """)
+            with st.container(border=True):
+                st.markdown("**What this does not show**")
+                st.write(
+                    "Bitcoin OTC ratings are opinions users wrote about each other. "
+                    "They are not direct observations of cooperation, honesty, or fraud, "
+                    "so they are not proof that someone is trustworthy."
+                )
 
-        st.divider()
+            st.space("small")
 
-        # --------------------------------------------------
-        # 1.5. PROCESSED DATA PREVIEW
-        # --------------------------------------------------
+            with st.expander("How Spearman correlation is calculated"):
+                st.latex(r"\rho = 1 - \frac{6\sum d_i^2}{n(n^2-1)}")
+                st.write(
+                    "Spearman correlation compares the ranks of two measures, "
+                    "not their raw values. dᵢ is the difference between the two "
+                    "ranks for user i, and n is the number of users. "
+                    "This simplified formula assumes there are no tied ranks."
+                )
 
-        # Allow users to inspect the first rows of the processed dataset.
-        with st.expander("Explore processed Bitcoin OTC data"):
-
-            st.dataframe(bitcoin_df.head(10))
+            with st.expander("Look at the processed data"):
+                st.dataframe(bitcoin_df.head(10), width="stretch")
 
     else:
 
