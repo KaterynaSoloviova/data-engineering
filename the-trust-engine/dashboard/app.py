@@ -199,6 +199,121 @@ with real_world_tab:
 
         st.divider()
 
+
+        # --------------------------------------------------
+        # 1.4. CORRELATION ANALYSIS
+        # --------------------------------------------------
+
+        st.subheader("Network Activity & Reputation Correlation")
+
+        # Calculate network activity and reputation metrics per user.
+        user_activity = pd.concat([
+            bitcoin_df.groupby("source").size().rename("out_degree"),
+            bitcoin_df.groupby("target").size().rename("in_degree")
+        ], axis=1).fillna(0)
+
+       
+        # Calculate the average rating received by each user.
+        mean_rating = (
+            bitcoin_df.groupby("target")["rating"]
+            .mean()
+            .rename("mean_rating")
+        )
+
+        # Calculate the positive rating rate received by each user.
+        positive_rate = (
+            bitcoin_df.assign(
+                is_positive=(bitcoin_df["rating"] > 0).astype(int)
+            )
+            .groupby("target")["is_positive"]
+            .mean()
+            .rename("positive_rate")
+        )
+
+
+        # Combine all metrics into one DataFrame.
+        user_metrics = user_activity.join(
+            mean_rating,
+            how="left"
+        ).join(
+            positive_rate,
+            how="left"
+        )
+
+        # Calculate total network degree.
+        user_metrics["total_degree"] = (
+            user_metrics["in_degree"] +
+            user_metrics["out_degree"]
+        )
+
+        # Calculate the correlation matrix using Spearman's method.
+        correlation_matrix = user_metrics[
+            ["in_degree", "out_degree", "mean_rating", "positive_rate"]
+        ].corr(method="spearman")
+
+        # Display the correlation heatmap.
+        st.write("Spearman Correlation Matrix")
+
+        st.dataframe(
+            correlation_matrix.style
+            .format("{:.3f}")
+            .background_gradient(cmap="RdYlGn", vmin=-1, vmax=1),
+            use_container_width=True
+        )
+
+        # Calculate two selected relationships.
+        activity_reputation_corr = user_metrics[
+            ["total_degree", "mean_rating"]
+        ].corr(method="spearman").iloc[0, 1]
+
+        rating_positive_corr = user_metrics[
+            ["mean_rating", "positive_rate"]
+        ].corr(method="spearman").iloc[0, 1]
+
+        col1, col2 = st.columns(2)
+
+        col1.metric(
+            "Total Degree vs Mean Rating",
+            f"{activity_reputation_corr:.3f}"
+        )
+
+        col2.metric(
+            "Mean Rating vs Positive Rate",
+            f"{rating_positive_corr:.3f}"
+        )
+
+        st.markdown("""
+        **How to interpret Spearman correlation:**
+
+        - Values close to +1 indicate a strong positive relationship.
+        - Values close to -1 indicate a strong negative relationship.
+        - Values close to 0 indicate a weak or no monotonic relationship.
+
+        **Key observation:** Network activity has only a weak positive
+        relationship with average reputation, while average rating
+        has a stronger positive relationship with positive rating rate.
+
+        **Note:** Correlation shows association, not causation.
+        """)
+
+        with st.expander("Spearman correlation formula and explanation"):
+
+            st.latex(
+                r"\\rho = 1 - \\frac{6\\sum d_i^2}{n(n^2-1)}"
+            )
+
+            st.write(
+                "Spearman correlation measures the relationship "
+                "between two variables using their ranks."
+            )
+
+            st.write(
+                "d_i is the difference between the two ranks "
+                "for user i, and n is the number of users. "
+                "This simplified formula assumes there are no tied ranks."
+            )
+
+
         # --------------------------------------------------
         # 1.4. KEY FINDINGS
         # --------------------------------------------------
