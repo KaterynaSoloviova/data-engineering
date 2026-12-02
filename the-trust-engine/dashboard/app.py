@@ -81,10 +81,29 @@ def with_presentation_type(chart):
     )
 
 
-def rank_bar_chart(counts, bar_color):
+def rank_bar_chart(counts, bar_color, x_step=None):
     """Horizontal ranking chart with readable user labels."""
     frame = counts.rename_axis("user").reset_index(name="ratings")
     frame["user"] = frame["user"].astype(str)
+
+    x_scale = alt.Undefined
+    x_axis = alt.Axis(labelFontSize=16, titleFontSize=17)
+    if x_step is not None:
+        top = int(frame["ratings"].max())
+        upper = x_step * ((top + x_step - 1) // x_step)
+        if upper == top:
+            upper += x_step
+        x_scale = alt.Scale(domain=[0, upper])
+        x_axis = alt.Axis(
+            values=list(range(0, upper + 1, x_step)),
+            labelAngle=-90,
+            labelAlign="right",
+            labelBaseline="middle",
+            labelPadding=6,
+            titlePadding=12,
+            labelFontSize=15,
+            titleFontSize=17,
+        )
 
     return with_presentation_type(
         alt.Chart(frame)
@@ -93,7 +112,8 @@ def rank_bar_chart(counts, bar_color):
             x=alt.X(
                 "ratings:Q",
                 title="Number of ratings",
-                axis=alt.Axis(labelFontSize=16, titleFontSize=17),
+                scale=x_scale,
+                axis=x_axis,
             ),
             y=alt.Y(
                 "user:N",
@@ -166,6 +186,341 @@ def correlation_heatmap(matrix):
     )
     return with_presentation_type(
         (cells + numbers).properties(height=340)
+    )
+
+
+def treatment_color():
+    """FIX in purple and RAND in orange, matching the Bitcoin OTC palette."""
+    return alt.Color(
+        "Treatment:N",
+        title=None,
+        scale=alt.Scale(domain=["FIX", "RAND"], range=[PURPLE, ORANGE]),
+        legend=alt.Legend(
+            orient="bottom",
+            labelFontSize=18,
+            labelFontWeight="bold",
+        ),
+    )
+
+
+def cooperation_comparison_chart(fix_rate, rand_rate):
+    """Two bars comparing overall cooperation in FIX and RAND."""
+    frame = pd.DataFrame({
+        "Treatment": ["FIX", "RAND"],
+        "Rate": [fix_rate, rand_rate],
+    })
+    frame["Label"] = frame["Rate"].map(lambda value: f"{value:.2f}%")
+    base = alt.Chart(frame).encode(
+        x=alt.X(
+            "Rate:Q",
+            title="Cooperation rate (%)",
+            scale=alt.Scale(domain=[0, 60]),
+            axis=alt.Axis(
+                values=list(range(0, 61, 10)),
+                labelFontSize=16,
+                titleFontSize=17,
+            ),
+        ),
+        y=alt.Y(
+            "Treatment:N",
+            sort=["FIX", "RAND"],
+            title=None,
+            axis=alt.Axis(labelFontSize=16),
+        ),
+    )
+    bars = base.mark_bar(cornerRadiusEnd=3).encode(
+        color=treatment_color(),
+        tooltip=[
+            alt.Tooltip("Treatment:N"),
+            alt.Tooltip("Label:N", title="Cooperation rate"),
+        ],
+    )
+    labels = base.mark_text(
+        align="right",
+        dx=-8,
+        fontSize=16,
+        fontWeight="bold",
+    ).encode(
+        text="Label:N",
+        color=alt.condition(
+            alt.datum.Treatment == "FIX",
+            alt.value("#FFFFFF"),
+            alt.value(INK),
+        ),
+    )
+    return with_presentation_type(
+        (bars + labels).properties(height=180)
+    )
+
+
+def cooperation_over_rounds_chart(fix_df, rand_df):
+    """Line chart of cooperation in each round, FIX against RAND."""
+    frames = []
+    for treatment, frame in (("FIX", fix_df), ("RAND", rand_df)):
+        by_round = (
+            frame.assign(cooperated=frame["action_player"] == "C")
+            .groupby("round")["cooperated"]
+            .mean()
+            .mul(100)
+            .rename("Rate")
+            .reset_index()
+        )
+        by_round["Treatment"] = treatment
+        frames.append(by_round)
+
+    data = pd.concat(frames, ignore_index=True)
+    return with_presentation_type(
+        alt.Chart(data)
+        .mark_line(strokeWidth=2.5)
+        .encode(
+            x=alt.X(
+                "round:Q",
+                title="Round",
+                axis=alt.Axis(
+                    labelFontSize=16,
+                    titleFontSize=17,
+                    values=list(range(0, 101, 10)),
+                ),
+            ),
+            y=alt.Y(
+                "Rate:Q",
+                title="Cooperation rate (%)",
+                scale=alt.Scale(domain=[0, 100]),
+                axis=alt.Axis(labelFontSize=16, titleFontSize=17),
+            ),
+            color=treatment_color(),
+            tooltip=[
+                alt.Tooltip("Treatment:N"),
+                alt.Tooltip("round:Q", title="Round"),
+                alt.Tooltip("Rate:Q", title="Cooperation rate", format=".1f"),
+            ],
+        )
+        .properties(height=380)
+    )
+
+
+def response_comparison_chart(response_data):
+    """Grouped bars for cooperation after the opponent's previous action."""
+    long = response_data.melt(
+        id_vars="Previous Opponent Action",
+        value_vars=["FIX", "RAND"],
+        var_name="Treatment",
+        value_name="Rate",
+    )
+    long["Label"] = long["Rate"].map(lambda value: f"{value:.2f}%")
+    base = alt.Chart(long).encode(
+        x=alt.X(
+            "Rate:Q",
+            title="Cooperation rate (%)",
+            scale=alt.Scale(domain=[0, 90]),
+            axis=alt.Axis(
+                values=list(range(0, 91, 10)),
+                labelFontSize=16,
+                titleFontSize=17,
+            ),
+        ),
+        y=alt.Y(
+            "Previous Opponent Action:N",
+            sort=["Cooperation", "Defection"],
+            title=None,
+            axis=alt.Axis(labelFontSize=16),
+        ),
+        yOffset="Treatment:N",
+    )
+    bars = base.mark_bar(cornerRadiusEnd=3).encode(
+        color=treatment_color(),
+        tooltip=[
+            alt.Tooltip("Previous Opponent Action:N", title="Previous action"),
+            alt.Tooltip("Treatment:N"),
+            alt.Tooltip("Label:N", title="Cooperation rate"),
+        ],
+    )
+    labels = base.mark_text(
+        align="right",
+        dx=-8,
+        fontSize=16,
+        fontWeight="bold",
+    ).encode(
+        text="Label:N",
+        color=alt.condition(
+            alt.datum.Treatment == "FIX",
+            alt.value("#FFFFFF"),
+            alt.value(INK),
+        ),
+    )
+    return with_presentation_type(
+        (bars + labels).properties(height=280)
+    )
+
+
+def _chart_axis():
+    """Shared axis type for the presentation charts."""
+    return alt.Axis(labelFontSize=16, titleFontSize=17, labelAngle=0)
+
+
+def styled_line(frame, x, y, x_title, y_title):
+    """Single purple line with black axis labels."""
+    return with_presentation_type(
+        alt.Chart(frame)
+        .mark_line(
+            color=PURPLE,
+            strokeWidth=2.5,
+            point=alt.OverlayMarkDef(color=PURPLE, filled=True, size=70),
+        )
+        .encode(
+            x=alt.X(f"{x}:Q", title=x_title, axis=_chart_axis()),
+            y=alt.Y(f"{y}:Q", title=y_title, axis=_chart_axis()),
+            tooltip=[
+                alt.Tooltip(f"{x}:Q", title=x_title, format=".2f"),
+                alt.Tooltip(f"{y}:Q", title=y_title, format=".2f"),
+            ],
+        )
+        .properties(height=320)
+    )
+
+
+def styled_value_bars(frame, x, y, x_title, y_title, color=PURPLE):
+    """Vertical bars in one presentation color."""
+    order = frame.sort_values(x)[x].tolist()
+    return with_presentation_type(
+        alt.Chart(frame)
+        .mark_bar(
+            color=color,
+            cornerRadiusTopLeft=3,
+            cornerRadiusTopRight=3,
+        )
+        .encode(
+            x=alt.X(
+                f"{x}:O",
+                sort=order,
+                title=x_title,
+                axis=_chart_axis(),
+            ),
+            y=alt.Y(f"{y}:Q", title=y_title, axis=_chart_axis()),
+            tooltip=[
+                alt.Tooltip(f"{x}:O", title=x_title),
+                alt.Tooltip(f"{y}:Q", title=y_title, format=".2f"),
+            ],
+        )
+        .properties(height=320)
+    )
+
+
+def styled_scenario_bars(frame, y, y_title):
+    """Control in purple and Reputation Trap in orange."""
+    return with_presentation_type(
+        alt.Chart(frame)
+        .mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+        .encode(
+            x=alt.X(
+                "scenario:N",
+                sort=["Control", "Reputation Trap"],
+                title=None,
+                axis=_chart_axis(),
+            ),
+            y=alt.Y(f"{y}:Q", title=y_title, axis=_chart_axis()),
+            color=alt.Color(
+                "scenario:N",
+                title=None,
+                scale=alt.Scale(
+                    domain=["Control", "Reputation Trap"],
+                    range=[PURPLE, ORANGE],
+                ),
+                legend=alt.Legend(
+                    orient="bottom",
+                    labelFontSize=18,
+                    labelFontWeight="bold",
+                ),
+            ),
+            tooltip=[
+                alt.Tooltip("scenario:N", title="Scenario"),
+                alt.Tooltip(f"{y}:Q", title=y_title, format=".2f"),
+            ],
+        )
+        .properties(height=320)
+    )
+
+
+def styled_influence_scatter(frame):
+    """Individual runs colored from purple to orange by social influence."""
+    return with_presentation_type(
+        alt.Chart(frame)
+        .mark_circle(size=80, opacity=0.75)
+        .encode(
+            x=alt.X(
+                "social_influence:Q",
+                title="Social influence",
+                axis=_chart_axis(),
+            ),
+            y=alt.Y(
+                "cooperation_rate:Q",
+                title="Cooperation rate",
+                axis=_chart_axis(),
+            ),
+            color=alt.Color(
+                "social_influence:Q",
+                title="Social influence",
+                scale=alt.Scale(range=[PURPLE, ORANGE]),
+                legend=alt.Legend(
+                    orient="bottom",
+                    labelFontSize=16,
+                    titleFontSize=16,
+                ),
+            ),
+            tooltip=[
+                alt.Tooltip("simulation:Q", title="Run"),
+                alt.Tooltip("social_influence:Q", title="Social influence", format=".2f"),
+                alt.Tooltip("cooperation_rate:Q", title="Cooperation rate", format=".2f"),
+            ],
+        )
+        .properties(height=360)
+    )
+
+
+def styled_trust_scatter(frame):
+    """Trust in each run, Control in purple and Reputation Trap in orange."""
+    return with_presentation_type(
+        alt.Chart(frame)
+        .mark_circle(size=80, opacity=0.8)
+        .encode(
+            x=alt.X(
+                "simulation_id:Q",
+                title="Simulation",
+                axis=alt.Axis(
+                    values=list(range(0, 31, 5)),
+                    labelFontSize=16,
+                    titleFontSize=17,
+                ),
+            ),
+            y=alt.Y(
+                "average_trust_in_target:Q",
+                title="Average trust in target",
+                axis=_chart_axis(),
+            ),
+            color=alt.Color(
+                "scenario:N",
+                title=None,
+                scale=alt.Scale(
+                    domain=["Control", "Reputation Trap"],
+                    range=[PURPLE, ORANGE],
+                ),
+                legend=alt.Legend(
+                    orient="bottom",
+                    labelFontSize=18,
+                    labelFontWeight="bold",
+                ),
+            ),
+            tooltip=[
+                alt.Tooltip("simulation_id:Q", title="Simulation"),
+                alt.Tooltip("scenario:N", title="Scenario"),
+                alt.Tooltip(
+                    "average_trust_in_target:Q",
+                    title="Average trust",
+                    format=".2f",
+                ),
+            ],
+        )
+        .properties(height=360)
     )
 
 
@@ -351,6 +706,13 @@ with real_world_tab:
             .st-key-bitcoin_page [data-testid="stMetricValue"] {
                 font-variant-numeric: tabular-nums;
             }
+            .st-key-bitcoin_page .chart-note {
+                margin: 0.1rem 0 0.45rem 0;
+                font-size: 1.35rem;
+                font-weight: 700;
+                line-height: 1.3;
+                color: #000000;
+            }
             </style>
             """,
             unsafe_allow_html=True,
@@ -439,15 +801,21 @@ with real_world_tab:
             received_col, given_col = st.columns(2, gap="large")
             with received_col:
                 st.markdown("**Most rated**")
-                st.caption("Ratings received · top 10 users")
+                st.markdown(
+                    '<p class="chart-note">Ratings received · top 10 users</p>',
+                    unsafe_allow_html=True,
+                )
                 st.altair_chart(
-                    rank_bar_chart(received_counts.head(10), PURPLE),
+                    rank_bar_chart(received_counts.head(10), PURPLE, x_step=40),
                     width="stretch",
                     theme=None,
                 )
             with given_col:
                 st.markdown("**Most active**")
-                st.caption("Ratings given · top 10 users")
+                st.markdown(
+                    '<p class="chart-note">Ratings given · top 10 users</p>',
+                    unsafe_allow_html=True,
+                )
                 st.altair_chart(
                     rank_bar_chart(given_counts.head(10), ORANGE),
                     width="stretch",
@@ -623,20 +991,10 @@ with human_behavior_tab:
 
         st.subheader("Cooperation Rate Comparison")
 
-        # Create a small DataFrame for the comparison chart.
-        cooperation_data = pd.DataFrame({
-            "Treatment": ["FIX", "RAND"],
-            "Cooperation Rate": [
-                fix_cooperation,
-                rand_cooperation
-            ]
-        })
-
-        # Display the cooperation rate for each treatment.
-        st.bar_chart(
-            cooperation_data,
-            x="Treatment",
-            y="Cooperation Rate"
+        st.altair_chart(
+            cooperation_comparison_chart(fix_cooperation, rand_cooperation),
+            width="stretch",
+            theme=None,
         )
 
         st.divider()
@@ -647,27 +1005,11 @@ with human_behavior_tab:
 
         st.subheader("Cooperation Over Rounds")
 
-        # Use the chart generated during the earlier data analysis.
-        rounds_chart = (
-            PROJECT_ROOT
-            / "docs"
-            / "figures"
-            / "dryad_cooperation_over_rounds.png"
+        st.altair_chart(
+            cooperation_over_rounds_chart(fix_df, rand_df),
+            width="stretch",
+            theme=None,
         )
-
-        # Display the chart if the image file exists.
-        if rounds_chart.exists():
-
-            st.image(
-                str(rounds_chart),
-                caption="Cooperation rate across rounds: FIX vs RAND",
-                use_container_width=True
-            )
-
-        else:
-
-            # Inform the user if the chart image cannot be found.
-            st.warning("Cooperation over rounds chart not found.")
 
         st.divider()
 
@@ -689,10 +1031,10 @@ with human_behavior_tab:
         })
 
         # Compare FIX and RAND responses in the same chart.
-        st.bar_chart(
-            response_data,
-            x="Previous Opponent Action",
-            y=["FIX", "RAND"]
+        st.altair_chart(
+            response_comparison_chart(response_data),
+            width="stretch",
+            theme=None,
         )
 
         st.divider()
@@ -808,10 +1150,16 @@ with synthetic_society_tab:
         # Compare initial and final cooperation rates.
         st.subheader("Initial vs Final Cooperation")
 
-        st.line_chart(
-            exp1_df,
-            x="initial_cooperation_rate",
-            y="final_cooperation_rate"
+        st.altair_chart(
+            styled_line(
+                exp1_df,
+                "initial_cooperation_rate",
+                "final_cooperation_rate",
+                "Initial cooperation rate",
+                "Final cooperation rate",
+            ),
+            width="stretch",
+            theme=None,
         )
 
         # Display defection rates and average scores separately.
@@ -819,18 +1167,31 @@ with synthetic_society_tab:
 
         with col1:
             st.write("Final Defection Rate")
-            st.bar_chart(
-                exp1_df,
-                x="initial_cooperation_rate",
-                y="defection_rate"
+            st.altair_chart(
+                styled_value_bars(
+                    exp1_df,
+                    "initial_cooperation_rate",
+                    "defection_rate",
+                    "Initial cooperation rate",
+                    "Defection rate",
+                    color=ORANGE,
+                ),
+                width="stretch",
+                theme=None,
             )
 
         with col2:
             st.write("Average Agent Score")
-            st.bar_chart(
-                exp1_df,
-                x="initial_cooperation_rate",
-                y="average_score"
+            st.altair_chart(
+                styled_value_bars(
+                    exp1_df,
+                    "initial_cooperation_rate",
+                    "average_score",
+                    "Initial cooperation rate",
+                    "Average score",
+                ),
+                width="stretch",
+                theme=None,
             )
 
         st.markdown("""
@@ -862,10 +1223,16 @@ with synthetic_society_tab:
         # Compare cooperation rates across different memory depths.
         st.subheader("Memory Depth vs Cooperation")
 
-        st.line_chart(
-            exp2_df,
-            x="memory_depth",
-            y="cooperation_rate"
+        st.altair_chart(
+            styled_line(
+                exp2_df,
+                "memory_depth",
+                "cooperation_rate",
+                "Memory depth",
+                "Cooperation rate",
+            ),
+            width="stretch",
+            theme=None,
         )
 
         # Display the detailed results for each memory configuration.
@@ -901,10 +1268,16 @@ with synthetic_society_tab:
         # Compare cooperation rates at different reputation influence levels.
         st.subheader("Reputation Influence vs Cooperation")
 
-        st.line_chart(
-            exp3_df,
-            x="reputation_influence",
-            y="cooperation_rate"
+        st.altair_chart(
+            styled_line(
+                exp3_df,
+                "reputation_influence",
+                "cooperation_rate",
+                "Reputation influence",
+                "Cooperation rate",
+            ),
+            width="stretch",
+            theme=None,
         )
 
         # Display defection rates and average scores.
@@ -912,18 +1285,31 @@ with synthetic_society_tab:
 
         with col1:
             st.write("Defection Rate")
-            st.bar_chart(
-                exp3_df,
-                x="reputation_influence",
-                y="defection_rate"
+            st.altair_chart(
+                styled_value_bars(
+                    exp3_df,
+                    "reputation_influence",
+                    "defection_rate",
+                    "Reputation influence",
+                    "Defection rate",
+                    color=ORANGE,
+                ),
+                width="stretch",
+                theme=None,
             )
 
         with col2:
             st.write("Average Agent Score")
-            st.bar_chart(
-                exp3_df,
-                x="reputation_influence",
-                y="average_score"
+            st.altair_chart(
+                styled_value_bars(
+                    exp3_df,
+                    "reputation_influence",
+                    "average_score",
+                    "Reputation influence",
+                    "Average score",
+                ),
+                width="stretch",
+                theme=None,
             )
 
         st.markdown("""
@@ -954,10 +1340,16 @@ with synthetic_society_tab:
         # Show average cooperation across different social influence levels.
         st.subheader("Social Influence vs Average Cooperation")
 
-        st.line_chart(
-            exp4_df,
-            x="social_influence",
-            y="cooperation_mean"
+        st.altair_chart(
+            styled_line(
+                exp4_df,
+                "social_influence",
+                "cooperation_mean",
+                "Social influence",
+                "Average cooperation",
+            ),
+            width="stretch",
+            theme=None,
         )
 
         # Display mean cooperation and its standard deviation.
@@ -967,11 +1359,10 @@ with synthetic_society_tab:
         # Use individual simulation runs to inspect variation.
         st.subheader("Cooperation Across Individual Runs")
 
-        st.scatter_chart(
-            exp4_runs,
-            x="social_influence",
-            y="cooperation_rate",
-            color="social_influence"
+        st.altair_chart(
+            styled_influence_scatter(exp4_runs),
+            width="stretch",
+            theme=None,
         )
 
         st.markdown("""
@@ -1011,37 +1402,48 @@ with synthetic_society_tab:
 
         with col1:
             st.write("Average Target Interactions")
-            st.bar_chart(
-                exp5_df,
-                x="scenario",
-                y="target_selections_mean"
+            st.altair_chart(
+                styled_scenario_bars(
+                    exp5_df,
+                    "target_selections_mean",
+                    "Average target interactions",
+                ),
+                width="stretch",
+                theme=None,
             )
 
         with col2:
             st.write("Average Trust in Target")
-            st.bar_chart(
-                exp5_df,
-                x="scenario",
-                y="average_trust_mean"
+            st.altair_chart(
+                styled_scenario_bars(
+                    exp5_df,
+                    "average_trust_mean",
+                    "Average trust in target",
+                ),
+                width="stretch",
+                theme=None,
             )
 
         # Compare cooperation in both scenarios.
         st.subheader("Cooperation Rate by Scenario")
 
-        st.bar_chart(
-            exp5_df,
-            x="scenario",
-            y="cooperation_mean"
+        st.altair_chart(
+            styled_scenario_bars(
+                exp5_df,
+                "cooperation_mean",
+                "Cooperation rate",
+            ),
+            width="stretch",
+            theme=None,
         )
 
         # Inspect variation across individual simulation runs.
         st.subheader("Trust Across Individual Simulation Runs")
 
-        st.scatter_chart(
-            exp5_runs,
-            x="simulation_id",
-            y="average_trust_in_target",
-            color="scenario"
+        st.altair_chart(
+            styled_trust_scatter(exp5_runs),
+            width="stretch",
+            theme=None,
         )
 
         # Display the detailed results from all runs.
