@@ -1,4 +1,3 @@
-
 from pathlib import Path
 
 import altair as alt
@@ -10,9 +9,7 @@ import streamlit as st
 # 1. PROJECT CONFIGURATION
 # ==================================================
 
-# Get the root directory of the project.
-# This allows us to build file paths independently
-# of the directory from which Streamlit is launched.
+# Root directory of the project (independent of where Streamlit is launched).
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 # Directory containing cleaned datasets.
@@ -23,19 +20,114 @@ SIMULATION_DIR = PROJECT_ROOT / "data" / "simulation"
 
 
 # ==================================================
-# 2. PAGE CONFIGURATION
+# 2. PAGE CONFIGURATION AND DESIGN
 # ==================================================
 
-# Configure the browser tab and dashboard layout.
 st.set_page_config(
     page_title="THE TRUST ENGINE",
     page_icon="🤝",
     layout="wide"
 )
 
+# Palette.
+# Purple  = trust, cooperation, FIX, Control
+# Orange  = distrust, defection, RAND, Reputation Trap
+# Gold    = highlight / insight
+PURPLE = "#9B59B6"
+DEEP_PURPLE = "#3B1F6B"
+ORANGE = "#E67E22"
+GOLD = "#F1B434"
+CREAM = "#FBF7EF"
+INK = "#000000"
+
+st.markdown(
+    f"""
+    <style>
+    /* ---------- Hero banner ---------- */
+    .hero {{
+        background: linear-gradient(120deg, {DEEP_PURPLE} 0%, {PURPLE} 55%, {ORANGE} 100%);
+        padding: 2.2rem 2.5rem;
+        border-radius: 20px;
+        margin-bottom: 1.2rem;
+        border-bottom: 6px solid {GOLD};
+        box-shadow: 0 8px 24px rgba(59, 31, 107, 0.25);
+    }}
+    .hero .title {{
+        color: #FFFFFF; margin: 0; font-size: 2.8rem; font-weight: 800;
+        letter-spacing: 0.08em; padding: 0; line-height: 1.2;
+    }}
+    .hero .question {{
+        color: {GOLD}; font-size: 1.35rem; font-weight: 600;
+        margin: 0.5rem 0 0.2rem 0;
+    }}
+    .hero .sub {{ color: #F3E9FF; font-size: 0.95rem; margin: 0; }}
+
+    /* ---------- Headings ---------- */
+    h2, h3 {{ color: {DEEP_PURPLE} !important; }}
+    h2 {{
+        border-left: 8px solid {GOLD};
+        padding-left: 0.7rem !important;
+    }}
+
+    /* ---------- Tabs ---------- */
+    button[data-baseweb="tab"] {{
+        font-size: 1.1rem; font-weight: 700; color: {DEEP_PURPLE};
+        padding: 0.7rem 1.4rem;
+    }}
+    button[data-baseweb="tab"][aria-selected="true"] {{
+        color: {ORANGE};
+    }}
+    [data-baseweb="tab-highlight"] {{
+        background-color: {GOLD} !important; height: 4px;
+    }}
+
+    /* ---------- Metric cards ---------- */
+    [data-testid="stMetric"] {{
+        background: #FFFFFF;
+        border: 1px solid #E9DFF5;
+        border-left: 6px solid {GOLD};
+        border-radius: 14px;
+        padding: 0.9rem 1.1rem;
+        box-shadow: 0 2px 8px rgba(59, 31, 107, 0.08);
+    }}
+    [data-testid="stMetricValue"] {{ color: {PURPLE}; font-weight: 800; }}
+    [data-testid="stMetricLabel"] p {{ color: {DEEP_PURPLE}; font-weight: 600; }}
+
+    /* ---------- Bordered containers = cards ---------- */
+    [data-testid="stVerticalBlockBorderWrapper"] {{
+        background: #FFFFFF;
+        border-radius: 14px;
+    }}
+
+    /* ---------- Dividers and expanders ---------- */
+    hr {{ border-color: {GOLD} !important; opacity: 0.6; }}
+    [data-testid="stExpander"] {{
+        border: 1px solid #E9DFF5; border-radius: 12px; background: #FFFFFF;
+    }}
+
+    /* ---------- Key finding callouts ---------- */
+    .finding {{
+        background: linear-gradient(90deg, #FFF6DD 0%, #FFFFFF 100%);
+        border-left: 6px solid {GOLD};
+        border-radius: 12px;
+        padding: 1rem 1.3rem;
+        margin: 0.8rem 0;
+        color: #1E1233;
+        height: 100%;
+    }}
+    .finding.limit {{
+        background: linear-gradient(90deg, #F4EBFA 0%, #FFFFFF 100%);
+        border-left-color: {PURPLE};
+    }}
+    .finding b {{ color: {DEEP_PURPLE}; }}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 
 # ==================================================
-# 3. DATA LOADING
+# 3. DATA LOADING AND HELPERS
 # ==================================================
 
 @st.cache_data
@@ -49,10 +141,27 @@ def load_data(file_path):
     return pd.read_csv(file_path)
 
 
-# Presentation palette for the Bitcoin OTC page.
-PURPLE = "#9B59B6"
-ORANGE = "#E67E22"
-INK = "#000000"
+def finding_cards(finding, interpretation=None, limitation=None):
+    """Key finding (full width), then interpretation and limitation side by side."""
+    st.markdown(
+        f'<div class="finding"><b>⭐ Key finding</b><br>{finding}</div>',
+        unsafe_allow_html=True,
+    )
+    if interpretation and limitation:
+        col_a, col_b = st.columns(2)
+        col_a.markdown(
+            f'<div class="finding"><b>💡 Interpretation</b><br>{interpretation}</div>',
+            unsafe_allow_html=True,
+        )
+        col_b.markdown(
+            f'<div class="finding limit"><b>⚠️ Limitation</b><br>{limitation}</div>',
+            unsafe_allow_html=True,
+        )
+    elif limitation:
+        st.markdown(
+            f'<div class="finding limit"><b>⚠️ Limitation</b><br>{limitation}</div>',
+            unsafe_allow_html=True,
+        )
 
 
 def with_presentation_type(chart):
@@ -164,9 +273,10 @@ def correlation_heatmap(matrix):
         color=alt.Color(
             "rho:Q",
             title="Spearman ρ",
+            # Orange (negative) -> gold (zero) -> purple (positive).
             scale=alt.Scale(
                 domain=[-0.4, 0, 1],
-                range=[ORANGE, "#E8E4DC", PURPLE],
+                range=[ORANGE, GOLD, PURPLE],
             ),
             legend=None,
         ),
@@ -190,7 +300,7 @@ def correlation_heatmap(matrix):
 
 
 def treatment_color():
-    """FIX in purple and RAND in orange, matching the Bitcoin OTC palette."""
+    """FIX in purple and RAND in orange."""
     return alt.Color(
         "Treatment:N",
         title=None,
@@ -359,13 +469,19 @@ def _chart_axis():
 
 
 def styled_line(frame, x, y, x_title, y_title):
-    """Single purple line with black axis labels."""
+    """Purple line with gold-filled points (purple outline) so the dots pop."""
     return with_presentation_type(
         alt.Chart(frame)
         .mark_line(
             color=PURPLE,
             strokeWidth=2.5,
-            point=alt.OverlayMarkDef(color=PURPLE, filled=True, size=70),
+            point=alt.OverlayMarkDef(
+                color=GOLD,
+                stroke=PURPLE,
+                strokeWidth=2,
+                filled=True,
+                size=90,
+            ),
         )
         .encode(
             x=alt.X(f"{x}:Q", title=x_title, axis=_chart_axis()),
@@ -442,7 +558,7 @@ def styled_scenario_bars(frame, y, y_title):
 
 
 def styled_influence_scatter(frame):
-    """Individual runs colored from purple to orange by social influence."""
+    """Individual runs colored purple -> gold -> orange by social influence."""
     return with_presentation_type(
         alt.Chart(frame)
         .mark_circle(size=80, opacity=0.75)
@@ -460,7 +576,7 @@ def styled_influence_scatter(frame):
             color=alt.Color(
                 "social_influence:Q",
                 title="Social influence",
-                scale=alt.Scale(range=[PURPLE, ORANGE]),
+                scale=alt.Scale(range=[PURPLE, GOLD, ORANGE]),
                 legend=alt.Legend(
                     orient="bottom",
                     labelFontSize=16,
@@ -528,15 +644,15 @@ def styled_trust_scatter(frame):
 # 4. DASHBOARD HEADER
 # ==================================================
 
-# Display the project title and main research question.
-st.title("🤝 THE TRUST ENGINE")
-
-st.subheader(
-    "Can cooperation survive in a world where betrayal is profitable?"
-)
-
-st.caption(
-    "Exploring trust, human cooperation, reputation and social influence."
+st.markdown(
+    """
+    <div class="hero">
+        <div class="title">🤝 THE TRUST ENGINE</div>
+        <p class="question">Can cooperation survive in a world where betrayal is profitable?</p>
+        <p class="sub">Exploring trust, human cooperation, reputation and social influence.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
 
@@ -544,8 +660,7 @@ st.caption(
 # 5. MAIN DASHBOARD SECTIONS
 # ==================================================
 
-# Create three tabs for the three perspectives of the project:
-# real-world trust, human experimental behavior and synthetic agents.
+# Three tabs: real-world trust, human experimental behavior, synthetic agents.
 real_world_tab, human_behavior_tab, synthetic_society_tab = st.tabs(
     [
         "🌐 Real-World Trust",
@@ -561,17 +676,13 @@ real_world_tab, human_behavior_tab, synthetic_society_tab = st.tabs(
 
 with real_world_tab:
 
-    # Define the path to the processed Bitcoin OTC dataset.
     bitcoin_file = DATA_DIR / "bitcoin_otc.csv"
 
-    # Check whether the dataset exists before loading it.
     if bitcoin_file.exists():
 
-        # Load the processed dataset.
         bitcoin_df = load_data(bitcoin_file)
 
-        # Make sure ratings are numeric.
-        # Invalid values are converted to missing values.
+        # Make sure ratings are numeric; invalid values become missing.
         bitcoin_df["rating"] = pd.to_numeric(
             bitcoin_df["rating"],
             errors="coerce"
@@ -701,7 +812,7 @@ with real_world_tab:
                 font-weight: 700;
                 letter-spacing: 0.16em;
                 text-transform: uppercase;
-                color: #9B59B6;
+                color: #E67E22;
             }
             .st-key-bitcoin_page [data-testid="stMetricValue"] {
                 font-variant-numeric: tabular-nums;
@@ -711,7 +822,7 @@ with real_world_tab:
                 font-size: 1.35rem;
                 font-weight: 700;
                 line-height: 1.3;
-                color: #000000;
+                color: #3B1F6B;
             }
             </style>
             """,
@@ -848,7 +959,8 @@ with real_world_tab:
                     "Received = ratings a user got. "
                     "Given = ratings a user made. "
                     "Purple is a positive relationship. "
-                    "Orange is a negative one."
+                    "Orange is a negative one. "
+                    "Gold means close to zero."
                 )
             with reading_col:
                 st.metric(
@@ -902,13 +1014,14 @@ with real_world_tab:
                         f"share of positive ratings ({visibility_positive_corr:+.2f})."
                     )
 
-            with st.container(border=True):
-                st.markdown("**What this does not show**")
-                st.write(
-                    "Bitcoin OTC ratings are opinions users wrote about each other. "
-                    "They are not direct observations of cooperation, honesty, or fraud, "
-                    "so they are not proof that someone is trustworthy."
-                )
+            finding_cards(
+                "Trust is the default on Bitcoin OTC, attention is highly "
+                "uneven, and being visible does not mean being well rated.",
+                None,
+                "Bitcoin OTC ratings are opinions users wrote about each other. "
+                "They are not direct observations of cooperation, honesty, or "
+                "fraud, so they are not proof that someone is trustworthy.",
+            )
 
             st.space("small")
 
@@ -926,7 +1039,6 @@ with real_world_tab:
 
     else:
 
-        # Display an error if the processed dataset is missing.
         st.error(f"Dataset not found: {bitcoin_file}")
 
 
@@ -936,7 +1048,6 @@ with real_world_tab:
 
 with human_behavior_tab:
 
-    # Introduce the human behavior experiment.
     st.header("Human Behavior — Dryad Experiment")
 
     st.write(
@@ -944,14 +1055,11 @@ with human_behavior_tab:
         "actions relate to human cooperation."
     )
 
-    # Define paths to the two processed experimental datasets.
     fix_file = DATA_DIR / "dryad_fix.csv"
     rand_file = DATA_DIR / "dryad_rand.csv"
 
-    # Continue only if both datasets are available.
     if fix_file.exists() and rand_file.exists():
 
-        # Load the FIX and RAND datasets.
         fix_df = load_data(fix_file)
         rand_df = load_data(rand_file)
 
@@ -959,9 +1067,7 @@ with human_behavior_tab:
         # 2.1. COOPERATION RATE
         # --------------------------------------------------
 
-        # Calculate the percentage of cooperative actions.
-        # C = Cooperation.
-        # D = Defection.
+        # C = Cooperation, D = Defection.
         fix_cooperation = (
             (fix_df["action_player"] == "C").mean() * 100
         )
@@ -970,7 +1076,6 @@ with human_behavior_tab:
             (rand_df["action_player"] == "C").mean() * 100
         )
 
-        # Display both cooperation rates side by side.
         col1, col2 = st.columns(2)
 
         col1.metric(
@@ -1019,8 +1124,8 @@ with human_behavior_tab:
 
         st.subheader("Response to Previous Opponent Action")
 
-        # These values come from the earlier analysis of previous
-        # opponent actions and the player's subsequent cooperation.
+        # Values from the earlier analysis of previous opponent actions
+        # and the player's subsequent cooperation.
         response_data = pd.DataFrame({
             "Previous Opponent Action": [
                 "Cooperation",
@@ -1030,7 +1135,6 @@ with human_behavior_tab:
             "RAND": [34.50, 25.82]
         })
 
-        # Compare FIX and RAND responses in the same chart.
         st.altair_chart(
             response_comparison_chart(response_data),
             width="stretch",
@@ -1043,35 +1147,28 @@ with human_behavior_tab:
         # 2.5. KEY FINDINGS
         # --------------------------------------------------
 
-        # Summarize the main observations from the Dryad experiment.
         st.subheader("Key Findings")
 
-        st.markdown("""
-        - **Repeated interactions are associated with higher cooperation:**
-          Players in the FIX treatment cooperated more frequently (56.10%)
-          than players in the RAND treatment (28.52%).
-
-        - **Different cooperation patterns over time:**
-          In FIX, cooperation increased from 51.96% in the first 10 rounds
-          to 61.63% in the last 10 rounds. In RAND, it decreased from
-          40.10% to 26.67%.
-
-        - **Strong response to previous opponent behavior in FIX:**
-          Cooperation after a previous opponent's cooperative action was
-          82.91%, compared with 21.92% after defection.
-
-        - **Weaker association in RAND:**
-          The corresponding cooperation rates were 34.50% and 25.82%.
-
-        **Important limitation:** These findings describe patterns in the
-        observed experimental data. They do not prove that repeated
-        interactions alone cause higher cooperation. In RAND, the previous
-        opponent may differ from the current opponent.
-        """)
+        finding_cards(
+            "<b>Repeated interactions are associated with higher "
+            "cooperation:</b> players in FIX cooperated more frequently "
+            "(56.10%) than players in RAND (28.52%).<br><br>"
+            "<b>Different patterns over time:</b> in FIX, cooperation rose "
+            "from 51.96% in the first 10 rounds to 61.63% in the last 10 "
+            "rounds. In RAND, it fell from 40.10% to 26.67%.",
+            "<b>Strong response to the previous opponent action in FIX:</b> "
+            "cooperation was 82.91% after the opponent cooperated, compared "
+            "with 21.92% after defection.<br><br>"
+            "<b>Weaker association in RAND:</b> the corresponding rates were "
+            "34.50% and 25.82%.",
+            "These findings describe patterns in the observed experimental "
+            "data. They do not prove that repeated interactions alone cause "
+            "higher cooperation. In RAND, the previous opponent may differ "
+            "from the current opponent.",
+        )
 
     else:
 
-        # Display an error if one or both processed datasets are missing.
         st.error("Dryad processed datasets not found.")
 
 
@@ -1081,20 +1178,16 @@ with human_behavior_tab:
 
 with synthetic_society_tab:
 
-    # Introduce the synthetic society and its five experiments.
     st.header("Synthetic Society")
 
     st.write(
         "Exploring agent behavior through five simulation experiments."
     )
 
-
-    
     # --------------------------------------------------
     # 3.1. LOAD SIMULATION RESULTS
     # --------------------------------------------------
 
-    # Define paths to the summary files of all five experiments.
     experiment_files = {
         "experiment_1": SIMULATION_DIR / "experiment_1_results.csv",
         "experiment_2": SIMULATION_DIR / "experiment_2_results.csv",
@@ -1103,13 +1196,12 @@ with synthetic_society_tab:
         "experiment_5": SIMULATION_DIR / "experiment_5_results.csv",
     }
 
-    # Define paths to detailed results from repeated simulation runs.
+    # Detailed results from repeated simulation runs.
     all_runs_files = {
         "experiment_4": SIMULATION_DIR / "experiment_4_all_runs.csv",
         "experiment_5": SIMULATION_DIR / "experiment_5_all_runs.csv",
     }
 
-    # Check that all required summary files exist.
     missing_files = [
         str(path)
         for path in experiment_files.values()
@@ -1123,14 +1215,12 @@ with synthetic_society_tab:
 
     else:
 
-        # Load all five experiment summary datasets.
         exp1_df = load_data(experiment_files["experiment_1"])
         exp2_df = load_data(experiment_files["experiment_2"])
         exp3_df = load_data(experiment_files["experiment_3"])
         exp4_df = load_data(experiment_files["experiment_4"])
         exp5_df = load_data(experiment_files["experiment_5"])
 
-        # Load detailed runs for experiments 4 and 5.
         exp4_runs = load_data(all_runs_files["experiment_4"])
         exp5_runs = load_data(all_runs_files["experiment_5"])
 
@@ -1147,7 +1237,6 @@ with synthetic_society_tab:
             "agents relates to final cooperation and average payoff."
         )
 
-        # Compare initial and final cooperation rates.
         st.subheader("Initial vs Final Cooperation")
 
         st.altair_chart(
@@ -1162,7 +1251,6 @@ with synthetic_society_tab:
             theme=None,
         )
 
-        # Display defection rates and average scores separately.
         col1, col2 = st.columns(2)
 
         with col1:
@@ -1194,18 +1282,16 @@ with synthetic_society_tab:
                 theme=None,
             )
 
-        st.markdown("""
-        **Key Finding:** The final cooperation rate follows the initial
-        proportion of cooperative agents in this experiment.
-
-        **Interpretation:** This experiment describes how different
-        initial population compositions affect outcomes when agents
-        follow fixed strategies.
-
-        **Limitation:** Agents do not adapt their strategies here.
-        Therefore, this experiment does not demonstrate that cooperation
-        emerges spontaneously or survives among adaptive agents.
-        """)
+        finding_cards(
+            "The final cooperation rate follows the initial proportion of "
+            "cooperative agents in this experiment.",
+            "This experiment describes how different initial population "
+            "compositions affect outcomes when agents follow fixed "
+            "strategies.",
+            "Agents do not adapt their strategies here. Therefore, this "
+            "experiment does not demonstrate that cooperation emerges "
+            "spontaneously or survives among adaptive agents.",
+        )
 
 
         # ==================================================
@@ -1220,7 +1306,6 @@ with synthetic_society_tab:
             "defection relate to cooperation."
         )
 
-        # Compare cooperation rates across different memory depths.
         st.subheader("Memory Depth vs Cooperation")
 
         st.altair_chart(
@@ -1235,22 +1320,19 @@ with synthetic_society_tab:
             theme=None,
         )
 
-        # Display the detailed results for each memory configuration.
         with st.expander("Explore Experiment 2 results"):
             st.dataframe(exp2_df)
 
-        st.markdown("""
-        **Key Finding:** In this simulation, cooperation decreased as
-        memory depth increased.
-
-        **Interpretation:** The custom memory strategy becomes more
-        punitive when it considers a longer history of previous actions.
-
-        **Limitation:** This is a modified Tit for Tat strategy, not
-        classical Tit for Tat. An agent defects if any defection appears
-        in its recent memory window. The result is based on one
-        experimental configuration.
-        """)
+        finding_cards(
+            "In this simulation, cooperation decreased as memory depth "
+            "increased.",
+            "The custom memory strategy becomes more punitive when it "
+            "considers a longer history of previous actions.",
+            "This is a modified Tit for Tat strategy, not classical Tit for "
+            "Tat. An agent defects if any defection appears in its recent "
+            "memory window. The result is based on one experimental "
+            "configuration.",
+        )
 
 
         # ==================================================
@@ -1265,7 +1347,6 @@ with synthetic_society_tab:
             "can influence cooperation and agent performance."
         )
 
-        # Compare cooperation rates at different reputation influence levels.
         st.subheader("Reputation Influence vs Cooperation")
 
         st.altair_chart(
@@ -1280,7 +1361,6 @@ with synthetic_society_tab:
             theme=None,
         )
 
-        # Display defection rates and average scores.
         col1, col2 = st.columns(2)
 
         with col1:
@@ -1312,17 +1392,15 @@ with synthetic_society_tab:
                 theme=None,
             )
 
-        st.markdown("""
-        **Key Finding:** Cooperation and average score varied across
-        reputation influence settings.
-
-        **Interpretation:** Reputation can affect partner selection
-        and therefore influence interaction outcomes in the simulation.
-
-        **Limitation:** These results come from a single stochastic
-        run for each setting. They should be treated as exploratory,
-        not as statistically established evidence.
-        """)
+        finding_cards(
+            "Cooperation and average score varied across reputation "
+            "influence settings.",
+            "Reputation can affect partner selection and therefore "
+            "influence interaction outcomes in the simulation.",
+            "These results come from a single stochastic run for each "
+            "setting. They should be treated as exploratory, not as "
+            "statistically established evidence.",
+        )
 
 
         # ==================================================
@@ -1337,7 +1415,6 @@ with synthetic_society_tab:
             "affect individual cooperation."
         )
 
-        # Show average cooperation across different social influence levels.
         st.subheader("Social Influence vs Average Cooperation")
 
         st.altair_chart(
@@ -1352,11 +1429,10 @@ with synthetic_society_tab:
             theme=None,
         )
 
-        # Display mean cooperation and its standard deviation.
+        # Mean cooperation and its standard deviation.
         st.write("Summary of 30 Simulation Runs")
         st.dataframe(exp4_df)
 
-        # Use individual simulation runs to inspect variation.
         st.subheader("Cooperation Across Individual Runs")
 
         st.altair_chart(
@@ -1365,19 +1441,17 @@ with synthetic_society_tab:
             theme=None,
         )
 
-        st.markdown("""
-        **Key Finding:** Average cooperation increased from approximately
-        48% to 79% as social influence increased from 0 to 1.
-
-        **Interpretation:** Agents were more likely to cooperate when
-        neighborhood behavior had greater influence on their decisions.
-        This suggests that social influence can support collective
-        cooperation in this simulated society.
-
-        **Limitation:** The results come from 30 runs using one network
-        configuration. Neighbor actions are collected before the repeated
-        game and are not dynamically refreshed during every round.
-        """)
+        finding_cards(
+            "Average cooperation increased from approximately 48% to 79% "
+            "as social influence increased from 0 to 1.",
+            "Agents were more likely to cooperate when neighborhood "
+            "behavior had greater influence on their decisions. This "
+            "suggests that social influence can support collective "
+            "cooperation in this simulated society.",
+            "The results come from 30 runs using one network configuration. "
+            "Neighbor actions are collected before the repeated game and "
+            "are not dynamically refreshed during every round.",
+        )
 
         with st.expander("Explore all Experiment 4 simulation runs"):
             st.dataframe(exp4_runs)
@@ -1395,7 +1469,6 @@ with synthetic_society_tab:
             "can reduce trust and social interaction."
         )
 
-        # Compare the Control and Reputation Trap scenarios.
         st.subheader("Scenario Comparison")
 
         col1, col2 = st.columns(2)
@@ -1424,7 +1497,6 @@ with synthetic_society_tab:
                 theme=None,
             )
 
-        # Compare cooperation in both scenarios.
         st.subheader("Cooperation Rate by Scenario")
 
         st.altair_chart(
@@ -1437,7 +1509,6 @@ with synthetic_society_tab:
             theme=None,
         )
 
-        # Inspect variation across individual simulation runs.
         st.subheader("Trust Across Individual Simulation Runs")
 
         st.altair_chart(
@@ -1446,31 +1517,27 @@ with synthetic_society_tab:
             theme=None,
         )
 
-        # Display the detailed results from all runs.
         with st.expander("Explore all Experiment 5 simulation runs"):
             st.dataframe(exp5_runs)
 
-        st.markdown("""
-        **Key Finding:** The Reputation Trap scenario reduced average
-        target interactions and average trust compared with the Control.
-
-        **Interpretation:** An unfair negative reputation signal can
-        contribute to reduced trust and social exclusion, even when
-        agents continue to cooperate.
-
-        **Important limitation:** All agents in this experiment were
-        programmed to cooperate. Therefore, the unchanged cooperation
-        rate does not demonstrate that reputation traps cannot destroy
-        cooperation. This experiment measures trust and interaction
-        patterns under the current model assumptions.
-        """)
+        finding_cards(
+            "The Reputation Trap scenario reduced average target "
+            "interactions and average trust compared with the Control.",
+            "An unfair negative reputation signal can contribute to reduced "
+            "trust and social exclusion, even when agents continue to "
+            "cooperate.",
+            "All agents in this experiment were programmed to cooperate. "
+            "Therefore, the unchanged cooperation rate does not demonstrate "
+            "that reputation traps cannot destroy cooperation. This "
+            "experiment measures trust and interaction patterns under the "
+            "current model assumptions.",
+        )
 
 
         # ==================================================
         # 3.2. SIMULATION DATA OVERVIEW
         # ==================================================
 
-        # Allow users to inspect the summary results of all experiments.
         st.divider()
         st.subheader("Simulation Data Overview")
 
@@ -1490,4 +1557,3 @@ with synthetic_society_tab:
 
             st.write("Experiment 5")
             st.dataframe(exp5_df)
-
